@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Warehouse Robot Planner — A*, Local Search &amp; Minimax</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">WRP</div>
+        <div>
+          <h1>Warehouse Robot Planner</h1>
+          <p class="subtitle">A* Manhattan Pathfinding • Local Search Order Optimization • Minimax &amp; Alpha-Beta</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="startBtn" class="btn btn-primary">▶ Start Simulation</button>
+        <button id="stepBtn" class="btn btn-secondary">⏭ Step</button>
+        <button id="resetBtn" class="btn btn-ghost">↺ Reset Run</button>
+        <button id="presetBtn" class="btn btn-ghost">🧱 Load Layout</button>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="card grid-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Warehouse Grid (18 × 18)</h2>
+            <p class="hint">Click or drag to edit cells • Hover any cell to inspect coordinates</p>
+          </div>
+          <div id="coordReadout" class="coord-pill">Cell: (0, 0)</div>
+        </div>
+
+        <div class="toolbar" role="group" aria-label="Grid Editor Tools">
+          <button class="tool-btn active" data-tool="obstacle">
+            <span class="swatch swatch-obstacle"></span> Shelf / Obstacle
+          </button>
+          <button class="tool-btn" data-tool="erase">
+            <span class="swatch swatch-empty"></span> Clear / Walkable
+          </button>
+          <button class="tool-btn" data-tool="order">
+            <span class="swatch swatch-order"></span> Add Order Point
+          </button>
+          <button class="tool-btn" data-tool="station">
+            <span class="swatch swatch-station"></span> Packing Station
+          </button>
+          <button class="tool-btn" data-tool="robot1">
+            <span class="swatch swatch-r1"></span> Robot 1 Start
+          </button>
+          <button class="tool-btn" data-tool="robot2">
+            <span class="swatch swatch-r2"></span> Robot 2 Start
+          </button>
+          <button id="clearOrdersBtn" class="tool-btn tool-danger">🗑 Clear Orders</button>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="warehouseCanvas" width="648" height="648"></canvas>
+        </div>
+
+        <div class="legend">
+          <div class="legend-item"><span class="dot dot-station"></span> Packing Station (P)</div>
+          <div class="legend-item"><span class="dot dot-order"></span> Order Pickup (1..N)</div>
+          <div class="legend-item"><span class="dot dot-obstacle"></span> Shelf / Obstacle</div>
+          <div class="legend-item"><span class="dot dot-expanded"></span> Expanded Nodes</div>
+          <div class="legend-item"><span class="dot dot-path1"></span> Robot 1 Path</div>
+          <div class="legend-item"><span class="dot dot-path2"></span> Robot 2 Path</div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="card">
+          <h2>Planner Settings</h2>
+
+          <div class="field-group">
+            <label for="modeSelect">Simulation Mode</label>
+            <select id="modeSelect">
+              <option value="single">Single Robot — Order Optimization</option>
+              <option value="compete">Competitive Mode — 2 Robots (Minimax + α-β)</option>
+            </select>
+          </div>
+
+          <div id="singleAlgoGroup" class="field-group">
+            <label for="orderAlgoSelect">Order Optimization Algorithm</label>
+            <select id="orderAlgoSelect">
+              <option value="hc">Hill Climbing (Steepest / Random Restart)</option>
+              <option value="ga">Genetic Algorithm (Tournament + Crossover)</option>
+            </select>
+          </div>
+
+          <div id="minimaxGroup" class="field-group hidden">
+            <label for="depthSelect">Minimax Search Depth</label>
+            <select id="depthSelect">
+              <option value="2">Depth 2 (Fast)</option>
+              <option value="3" selected>Depth 3 (Balanced)</option>
+              <option value="4">Depth 4 (Deeper)</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label for="speedRange">
+              Animation Speed: <span id="speedValue">90 ms</span>
+            </label>
+            <input id="speedRange" type="range" min="20" max="350" step="10" value="90" />
+          </div>
+
+          <div class="toggle-row">
+            <label class="checkbox-label">
+              <input id="showExpandedCheck" type="checkbox" checked />
+              Show expanded A* nodes
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Telemetry &amp; Metrics</h2>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-label">Total Distance</span>
+              <span id="totalDistanceVal" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Expanded Nodes</span>
+              <span id="expandedNodesVal" class="stat-value">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Orders Collected</span>
+              <span id="ordersCollectedVal" class="stat-value">0 / 0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Status</span>
+              <span id="statusVal" class="stat-value status-idle">Ready</span>
+            </div>
+          </div>
+
+          <div id="scoreboardBox" class="scoreboard hidden">
+            <div class="score-card r1-card">
+              <span class="score-title">🤖 Robot 1 (MAX)</span>
+              <span id="r1ScoreVal" class="score-num">0 orders</span>
+              <span id="r1DistVal" class="score-sub">Dist: 0</span>
+            </div>
+            <div class="score-card r2-card">
+              <span class="score-title">🦾 Robot 2 (MIN)</span>
+              <span id="r2ScoreVal" class="score-num">0 orders</span>
+              <span id="r2DistVal" class="score-sub">Dist: 0</span>
+            </div>
+          </div>
+          <div id="winnerBanner" class="winner-banner hidden"></div>
+        </section>
+
+        <section id="comparisonCard" class="card">
+          <h2>Route Order Comparison</h2>
+          <p class="small-note">
+            Includes trip from start through all orders and back to Packing Station.
+          </p>
+
+          <div class="comparison-table-wrap">
+            <table class="comp-table">
+              <thead>
+                <tr>
+                  <th>Strategy</th>
+                  <th>Visit Sequence</th>
+                  <th>Distance</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Listed Order</strong></td>
+                  <td id="listedSeqCell" class="seq-cell">—</td>
+                  <td id="listedDistCell" class="num-cell">—</td>
+                </tr>
+                <tr class="highlight-row">
+                  <td><strong>Local Search</strong></td>
+                  <td id="optSeqCell" class="seq-cell">—</td>
+                  <td id="optDistCell" class="num-cell">—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="savingsBadge" class="savings-badge">
+            Run planner to compare route distance savings.
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Decision Log</h2>
+          <ul id="eventLog" class="event-log">
+            <li>Ready. Edit obstacles/orders or click Start Simulation.</li>
+          </ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="js/astar.js"></script>
+  <script src="js/optimizer.js"></script>
+  <script src="js/minimax.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
